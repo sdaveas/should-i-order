@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Should I order?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0b0d10;
+    --text: #f2f5f8;
+    --dim: #8b97a5;
+    --line: #262e37;
+    --yes: #2fd97a;
+    --no: #ff4d43;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: radial-gradient(120% 90% at 50% 10%, #171e26 0%, var(--bg) 62%);
+    color: var(--text);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { display: grid; justify-items: center; gap: 26px; padding: 24px; text-align: center; }
+
+  /* coloured halo that blooms behind the answer */
+  #aura {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .7s ease, background .7s ease;
+    background: radial-gradient(55% 45% at 50% 44%, #2fd97a1f, transparent 70%);
+  }
+  body.yes #aura { opacity: 1; }
+  body.no #aura { opacity: 1; background: radial-gradient(55% 45% at 50% 44%, #ff4d431f, transparent 70%); }
+
+  .stage { display: grid; place-items: center; }
+
+  #ask {
+    width: min(72vw, 260px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    background: radial-gradient(120% 120% at 30% 20%, #232c36 0%, #14191f 70%);
+    color: var(--text);
+    font-family: Fredoka, "Chalkboard SE", "Comic Sans MS", system-ui, sans-serif;
+    font-size: 25px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: .005em;
+    padding: 0 24px;
+    cursor: pointer;
+    box-shadow: 0 18px 40px -18px #000, inset 0 1px 0 #ffffff10;
+    transition: transform .18s ease, box-shadow .18s ease;
+    animation: glow 4.5s ease-in-out infinite;
+  }
+  /* idle invitation: a slow breath of light */
+  @keyframes glow {
+    50% {
+      box-shadow: 0 18px 40px -18px #000, inset 0 1px 0 #ffffff10,
+                  0 0 0 1px #2f3944, 0 0 44px -8px #2fd97a3d;
+    }
+  }
+  #ask:hover { transform: translateY(-2px) scale(1.015); box-shadow: 0 24px 50px -18px #000, inset 0 1px 0 #ffffff18; }
+  #ask:active { transform: scale(.985); }
+  #ask.hide { display: none; }
+
+  #result { display: grid; place-items: center; gap: 18px; }
+  #spin, #stamp, #again { display: none; }
+  #result.loading #spin, #result.loading .why { display: block; }
+  #result.done #stamp, #result.done .why, #result.done #again { display: inline-block; }
+
+  #spin {
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    border: 3px solid #1e252d;
+    border-top-color: #7d8894;
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .stamp {
+    --c: var(--yes);
+    position: relative;
+    padding: 10px 30px 6px;
+    border: 4px solid var(--c);
+    border-radius: 14px;
+    color: var(--c);
+    font: 800 62px/1 "Helvetica Neue", Arial, sans-serif;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    transform: rotate(-7deg);
+    opacity: 0;
+  }
+  .stamp::after {
+    content: "";
+    position: absolute;
+    inset: 5px;
+    border: 1.5px solid var(--c);
+    border-radius: 9px;
+    opacity: .55;
+  }
+  .stamp.no { --c: var(--no); }
+  .stamp.shown { opacity: 1; transform: rotate(-7deg); animation: settle .45s ease-out; }
+  /* no filter in here: a blur filter leaves the text rasterised soft after the animation */
+  .stamp.hit { opacity: 1; transform: rotate(-7deg); animation: thud .42s cubic-bezier(.2,1.7,.5,1) both; }
+  @keyframes thud {
+    from { opacity: 0; transform: rotate(-16deg) scale(1.9); }
+    to { opacity: 1; transform: rotate(-7deg) scale(1); }
+  }
+  @keyframes settle {
+    30% { transform: rotate(-4.5deg) scale(1.035); }
+    65% { transform: rotate(-8.5deg) scale(.99); }
+    100% { transform: rotate(-7deg) scale(1); }
+  }
+
+  .why { font-size: 15px; color: var(--dim); max-width: 32ch; }
+  .why b { color: var(--text); font-weight: 600; }
+  .err { color: #ffc44d; }
+
+  #again {
+    background: none; border: 0; border-bottom: 1px solid #39424d;
+    color: #7f8b97; font: 13px/1 inherit; padding: 0 0 3px; cursor: pointer;
+  }
+  #again:hover { color: var(--text); border-color: var(--text); }
+
+  .stamp .em { font-size: .5em; vertical-align: .25em; margin-left: .18em; letter-spacing: 0; }
+
+  /* snack confetti, yes only */
+  #confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  #confetti span {
+    position: absolute;
+    font-size: 22px;
+    animation: fly 1.25s cubic-bezier(.2,.7,.3,1) forwards;
+  }
+  @keyframes fly {
+    from { transform: translate(0, 0) rotate(0) scale(.5); opacity: 0; }
+    15% { opacity: 1; }
+    to { transform: translate(var(--dx), -190px) rotate(var(--r)) scale(1.1); opacity: 0; }
+  }
+
+  footer { position: fixed; bottom: 16px; left: 0; right: 0; text-align: center; font-size: 10.5px; color: #46515c; line-height: 1.9; }
+  footer a { color: inherit; }
+  footer .credit { display: flex; align-items: center; justify-content: center; gap: 7px; }
+  footer .sep { opacity: .4; }
+  footer .ic { display: inline-flex; opacity: .8; transition: opacity .15s ease, color .15s ease; }
+  footer .ic:hover { opacity: 1; color: #c3ccd6; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+<main>
+  <div id="aura"></div>
+  <div class="stage">
+    <button id="ask">Should I<br>order?</button>
+    <div id="result">
+      <div id="spin"></div>
+      <div class="stamp" id="stamp">yes</div>
+      <div class="why" id="why"></div>
+      <button id="again">check again</button>
+    </div>
+  </div>
+</main>
+<footer>
+  <div>not responsible for soggy fries</div>
+  <div class="credit">
+    <a class="ic" href="https://open-meteo.com" aria-label="weather by open-meteo" title="weather by open-meteo">
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M7 8a3.5 3.5 0 0 1 3.5 3.555.5.5 0 0 0 .625.492A1.503 1.503 0 0 1 13 13.5a1.5 1.5 0 0 1-1.5 1.5H3a2 2 0 1 1 .1-3.998.5.5 0 0 0 .51-.375A3.502 3.502 0 0 1 7 8zm4.473 3a4.5 4.5 0 0 0-8.72-.99A3 3 0 0 0 3 16h8.5a2.5 2.5 0 0 0 0-5h-.027z"/><path fill="currentColor" d="M10.5 1.5a.5.5 0 0 0-1 0v1a.5.5 0 0 0 1 0v-1zm3.743 1.964a.5.5 0 1 0-.707-.707l-.708.707a.5.5 0 0 0 .708.708l.707-.708zm-7.779-.707a.5.5 0 0 0-.707.707l.707.708a.5.5 0 1 0 .708-.708l-.708-.707zM1.5 5.5a.5.5 0 0 0 0 1h1a.5.5 0 0 0 0-1h-1zm8 0a.5.5 0 0 0 0 1h1a.5.5 0 0 0 0-1h-1zm-2.99 7.464.707.707a.5.5 0 0 0 .708-.707l-.708-.708a.5.5 0 0 0-.707.708z"/></svg>
+    </a>
+    <span class="sep">·</span>
+    <a class="ic" href="https://github.com/sdaveas/order-br3" aria-label="source on GitHub" title="source">
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+    </a>
+    <span class="sep">·</span>
+    <a class="ic" href="https://buymeacoffee.com/br3gan" aria-label="buy me a coffee" title="buy me a coffee">
+      <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+        <path fill="currentColor" d="M4.6 8.2h11.2a1.2 1.2 0 0 1 1.2 1.2v.7h1.6a2.7 2.7 0 0 1 0 5.4h-1.9a3.4 3.4 0 0 1-3.3 2.7H8.2a3.4 3.4 0 0 1-3.4-3.4v-5.4a1.2 1.2 0 0 1 1.2-1.2h-1.4zm12.4 3.4v3.2h1.6a1.6 1.6 0 0 0 0-3.2h-1.6z"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" d="M8 6.2c0-1 1.2-1.1 1.2-2.1S8 3.1 8 3.1M12 6.2c0-1 1.2-1.1 1.2-2.1S12 3.1 12 3.1"/>
+      </svg>
+    </a>
+  </div>
+</footer>
+<div id="confetti"></div>
+<script>
+const $ = id => document.getElementById(id);
+const ask = $('ask'), result = $('result'), stamp = $('stamp'), why = $('why');
+
+const WMO = {
+  0: 'clear', 1: 'mostly clear', 2: 'partly cloudy', 3: 'overcast',
+  45: 'fog', 48: 'freezing fog',
+  51: 'light drizzle', 53: 'drizzle', 55: 'heavy drizzle',
+  56: 'freezing drizzle', 57: 'freezing drizzle',
+  61: 'light rain', 63: 'rain', 65: 'heavy rain',
+  66: 'freezing rain', 67: 'freezing rain',
+  71: 'light snow', 73: 'snow', 75: 'heavy snow', 77: 'snow grains',
+  80: 'light showers', 81: 'showers', 82: 'violent showers',
+  85: 'snow showers', 86: 'heavy snow showers',
+  95: 'thunderstorm', 96: 'thunderstorm + hail', 99: 'thunderstorm + hail',
+};
+
+// Current weather code → how much it hurts a rider. Light drizzle is survivable.
+const WET = {
+  51: 15, 53: 25, 55: 40, 56: 40, 57: 45,
+  61: 45, 63: 60, 65: 75, 66: 75, 67: 80,
+  80: 30, 81: 45, 82: 60,
+};
+
+// One hour → 0..100 friendliness for someone riding a scooter to your door.
+function scoreHour(h) {
+  if (h.code >= 95) return { s: 0, why: ['thunderstorm'] };
+  let s = 100;
+  const why = [];
+  if (WET[h.code]) { s -= WET[h.code]; why.push('rain'); }
+  const pop = h.pop ?? 0;
+  if (pop > 30) { s -= (pop - 30) * 0.9; why.push('rain ' + pop + '%'); }
+  if (h.mm > 0.2) s -= Math.min(35, h.mm * 18);
+  if (h.code >= 71 && h.code <= 86) { s -= 55; why.push('snow'); }
+  else if (h.code === 45 || h.code === 48) { s -= 20; why.push('fog'); }
+  if (h.gust > 30) { s -= (h.gust - 30) * 1.2; why.push('gusts ' + Math.round(h.gust) + ' km/h'); }
+  if (h.temp > 35) { s -= (h.temp - 35) * 5; why.push('heat ' + Math.round(h.temp) + '°'); }
+  if (h.temp < 2) { s -= (2 - h.temp) * 4; why.push('cold ' + Math.round(h.temp) + '°'); }
+  return { s: Math.max(0, Math.min(100, Math.round(s))), why };
+}
+
+// Order if the next couple of hours are comfortable for the rider.
+const THRESHOLD = 65;
+
+async function locate() {
+  const p = new URL(location.href).searchParams;
+  if (p.has('lat') && p.has('lon')) return { lat: +p.get('lat'), lon: +p.get('lon') };
+  try {
+    const pos = await new Promise((ok, no) =>
+      navigator.geolocation.getCurrentPosition(ok, no, { timeout: 8000, maximumAge: 600000 }));
+    return { lat: pos.coords.latitude, lon: pos.coords.longitude };
+  } catch {}
+  const j = await (await fetch('https://ipwho.is/')).json();
+  if (!j.success) throw new Error('No location. Add ?lat=&lon= to the URL.');
+  return { lat: j.latitude, lon: j.longitude };
+}
+
+async function weather(lat, lon) {
+  const q = new URLSearchParams({
+    latitude: lat, longitude: lon,
+    current: 'temperature_2m,weather_code',
+    hourly: 'temperature_2m,precipitation_probability,precipitation,weather_code,wind_gusts_10m',
+    forecast_days: 2, timezone: 'auto',
+  });
+  const r = await fetch('https://api.open-meteo.com/v1/forecast?' + q);
+  if (!r.ok) throw new Error('Weather service is not answering.');
+  return r.json();
+}
+
+function nextHours(w, n) {
+  const h = w.hourly;
+  const key = w.current.time.slice(0, 13);
+  const start = Math.max(0, h.time.findIndex(t => t.startsWith(key)));
+  return h.time.slice(start, start + n).map((time, i) => scoreHour({
+    time,
+    temp: h.temperature_2m[start + i],
+    pop: h.precipitation_probability[start + i] ?? 0,
+    mm: h.precipitation[start + i] ?? 0,
+    code: h.weather_code[start + i],
+    gust: h.wind_gusts_10m[start + i] ?? 0,
+  }));
+}
+
+function confetti() {
+  const box = $('confetti');
+  const emo = ['🍕', '🍜', '🌮', '🍣', '🍔', '🍟', '🥡', '🍦'];
+  for (let i = 0; i < 16; i++) {
+    const s = document.createElement('span');
+    s.textContent = emo[i % emo.length];
+    s.style.left = (50 + Math.random() * 34 - 17) + '%';
+    s.style.top = (38 + Math.random() * 8) + '%';
+    s.style.setProperty('--dx', (Math.random() * 260 - 130) + 'px');
+    s.style.setProperty('--r', (Math.random() * 420 - 210) + 'deg');
+    s.style.animationDelay = (Math.random() * .28) + 's';
+    s.addEventListener('animationend', () => s.remove());
+    box.appendChild(s);
+  }
+}
+
+function show(verdict, line) {
+  result.className = 'done';
+  stamp.className = 'stamp hit' + (verdict === 'yes' ? '' : ' no');
+  stamp.innerHTML = verdict === 'yes'
+    ? 'yes<span class="em">🍜</span>'
+    : 'nope<span class="em">🙅</span>';
+  why.innerHTML = line;
+  ask.classList.add('hide');
+  document.body.className = verdict;
+  document.title = verdict === 'yes' ? 'YES — go order' : 'NOPE — cook tonight';
+  stamp.onanimationend = () => {
+    stamp.classList.remove('hit');
+    stamp.classList.add('shown');
+  };
+  if (verdict === 'yes') confetti();
+}
+
+function reset() {
+  ask.classList.remove('hide');
+  ask.disabled = false;
+  result.className = '';
+  stamp.className = 'stamp';
+  stamp.onanimationend = null;
+  stamp.textContent = '';
+  document.body.className = '';
+  document.title = 'Should I order?';
+  $('confetti').replaceChildren();
+}
+
+const QUIPS = ['asking the sky…', 'bribing the clouds…', 'sniffing the wind…',
+  'consulting a pigeon…', 'weighing rider morale…', 'checking the fries forecast…'];
+let quipTimer;
+
+async function check() {
+  reset();
+  ask.classList.add('hide');
+  result.className = 'loading';
+  let q = 0;
+  why.textContent = QUIPS[0];
+  clearInterval(quipTimer);
+  quipTimer = setInterval(() => { why.textContent = QUIPS[++q % QUIPS.length]; }, 1100);
+  try {
+    const p = await locate();
+    const w = await weather(p.lat, p.lon);
+    const hours = nextHours(w, 2);
+    const avg = Math.round(hours.reduce((a, h) => a + h.s, 0) / hours.length);
+    const reasons = [...new Set(hours.flatMap(h => h.why))];
+    const temp = Math.round(w.current.temperature_2m);
+    const cond = WMO[w.current.weather_code] ?? 'mystery weather';
+    clearInterval(quipTimer);
+    show(avg >= THRESHOLD ? 'yes' : 'no',
+      avg >= THRESHOLD
+        ? `<b>${temp}°</b>, ${cond}. The rider has done worse.`
+        : `<b>${temp}°</b>, ${cond} — ${reasons.slice(0, 2).join(', ') || 'grim out there'}. The rider has a family.`);
+  } catch (e) {
+    clearInterval(quipTimer);
+    result.className = 'done';
+    stamp.className = 'stamp no hit';
+    stamp.textContent = '?';
+    why.innerHTML = `<span class="err">${e.message || 'Something broke.'}</span>`;
+    stamp.onanimationend = () => {
+      stamp.classList.remove('hit');
+      stamp.classList.add('shown');
+    };
+  }
+}
+
+ask.addEventListener('click', check);
+$('again').addEventListener('click', check);
+
+// ponytail: four asserts beat a test framework for 20 lines of scoring.
+if (new URL(location.href).searchParams.has('selftest')) {
+  const A = (c, m) => console[c ? 'log' : 'error']((c ? 'PASS ' : 'FAIL ') + m);
+  A(scoreHour({ code: 0, pop: 0, mm: 0, gust: 5, temp: 22 }).s === 100, 'clear = 100');
+  A(scoreHour({ code: 95, pop: 80, mm: 5, gust: 60, temp: 20 }).s === 0, 'storm = 0');
+  A(scoreHour({ code: 61, pop: 90, mm: 3, gust: 10, temp: 18 }).s < THRESHOLD, 'heavy rain = no');
+  A(scoreHour({ code: 0, pop: 0, mm: 0, gust: 45, temp: 22 }).s < 100, 'gusts penalised');
+}
+</script>
+</html>
